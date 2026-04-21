@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ytmp3 — baixar música</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0a0a0a; --surface: #111111; --border: #222222;
+      --accent: #e8ff47; --accent-dim: #b8cc2a;
+      --text: #f0f0f0; --muted: #555; --red: #ff4757;
+    }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; font-weight: 300; }
+    body { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 2rem; }
+    body::before {
+      content: ''; position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none; z-index: 0; opacity: 0.4;
+    }
+    .container { position: relative; z-index: 1; width: 100%; max-width: 520px; }
+    .logo {
+      font-family: 'Space Mono', monospace; font-size: 0.7rem; letter-spacing: 0.3em;
+      color: var(--accent); text-transform: uppercase; margin-bottom: 3rem;
+      display: flex; align-items: center; gap: 0.6rem;
+    }
+    .logo::before {
+      content: ''; display: inline-block; width: 8px; height: 8px;
+      background: var(--accent); border-radius: 50%; animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.7); } }
+    h1 { font-family: 'Space Mono', monospace; font-size: clamp(1.8rem, 5vw, 2.8rem); font-weight: 700; line-height: 1.1; letter-spacing: -0.03em; margin-bottom: 0.5rem; }
+    h1 span { color: var(--accent); }
+    .sub { font-size: 0.85rem; color: var(--muted); margin-bottom: 2.5rem; }
+    .input-group { display: flex; flex-direction: column; gap: 0.75rem; }
+    .field-wrap { position: relative; }
+    .field-icon { position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--muted); transition: color 0.2s; }
+    .field-wrap:focus-within .field-icon { color: var(--accent); }
+    input[type="url"] {
+      width: 100%; background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 0.95rem;
+      padding: 1rem 1rem 1rem 3rem; border-radius: 6px; outline: none;
+      transition: border-color 0.2s, background 0.2s; -webkit-appearance: none;
+    }
+    input[type="url"]::placeholder { color: var(--muted); font-size: 0.88rem; }
+    input[type="url"]:focus { border-color: var(--accent); background: #161616; }
+    button {
+      width: 100%; background: var(--accent); color: #000;
+      font-family: 'Space Mono', monospace; font-size: 0.8rem; font-weight: 700;
+      letter-spacing: 0.15em; text-transform: uppercase; border: none; border-radius: 6px;
+      padding: 1rem; cursor: pointer; transition: background 0.15s, transform 0.1s;
+      display: flex; align-items: center; justify-content: center; gap: 0.6rem;
+    }
+    button:hover { background: var(--accent-dim); }
+    button:active { transform: scale(0.98); }
+    button:disabled { background: #2a2a2a; color: var(--muted); cursor: not-allowed; transform: none; }
+    .progress-bar { height: 2px; background: var(--border); border-radius: 1px; margin-top: 0.75rem; overflow: hidden; display: none; }
+    .progress-bar.active { display: block; }
+    .progress-fill { height: 100%; background: var(--accent); border-radius: 1px; animation: indeterminate 1.4s ease infinite; }
+    @keyframes indeterminate { 0% { transform: translateX(-100%); width: 60%; } 100% { transform: translateX(200%); width: 60%; } }
+    .status { margin-top: 1.1rem; font-size: 0.82rem; min-height: 1.2em; transition: opacity 0.3s; line-height: 1.5; }
+    .status.hidden { opacity: 0; }
+    .status.loading { color: var(--muted); }
+    .status.success { color: var(--accent); }
+    .status.error { color: var(--red); }
+
+    /* Picker */
+    .picker-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 100; align-items: center; justify-content: center; padding: 1.5rem; }
+    .picker-overlay.open { display: flex; }
+    .picker-box { background: #111; border: 1px solid #222; border-radius: 10px; padding: 1.5rem; width: 100%; max-width: 420px; }
+    .picker-box h2 { font-family: 'Space Mono', monospace; font-size: 0.85rem; color: var(--accent); letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 1rem; }
+    .picker-item { display: flex; align-items: center; gap: 1rem; padding: 0.75rem; border: 1px solid #1e1e1e; border-radius: 6px; margin-bottom: 0.5rem; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+    .picker-item:hover { border-color: var(--accent); background: #161616; }
+    .picker-item img { width: 80px; height: 50px; object-fit: cover; border-radius: 4px; }
+    .picker-item-info { font-size: 0.8rem; color: var(--muted); }
+    .picker-close { margin-top: 1rem; width: 100%; background: transparent; border: 1px solid #333; color: var(--muted); font-family: 'Space Mono', monospace; font-size: 0.7rem; padding: 0.7rem; border-radius: 6px; cursor: pointer; letter-spacing: 0.1em; }
+    .picker-close:hover { border-color: #555; color: var(--text); background: transparent; transform: none; }
+
+    footer { position: relative; z-index: 1; margin-top: 4rem; font-size: 0.72rem; color: #333; text-align: center; letter-spacing: 0.05em; }
+    footer a { color: #444; text-decoration: none; }
+    footer a:hover { color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="logo">ytmp3.dev</div>
+  <h1>baixar<br/><span>música.</span></h1>
+  <p class="sub">cole o link do youtube · recebe mp3 · pronto</p>
+
+  <div class="input-group">
+    <div class="field-wrap">
+      <svg class="field-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+      </svg>
+      <input type="url" id="ytUrl" placeholder="https://youtube.com/watch?v=..." autocomplete="off" spellcheck="false" />
+    </div>
+    <button id="dlBtn" onclick="handleDownload()">
+      <svg width="16" height="16" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+      </svg>
+      baixar mp3
+    </button>
+  </div>
+
+  <div class="progress-bar" id="progressBar"><div class="progress-fill"></div></div>
+  <p class="status hidden" id="statusMsg"></p>
+</div>
+
+<div class="picker-overlay" id="pickerOverlay">
+  <div class="picker-box">
+    <h2>escolha o áudio</h2>
+    <div id="pickerItems"></div>
+    <button class="picker-close" onclick="closePicker()">cancelar</button>
+  </div>
+</div>
+
+<footer>
+  use com responsabilidade · respeite direitos autorais<br/>
+  <a href="https://github.com/" target="_blank">github</a>
+</footer>
+
+<script>
+  // ─── INSTÂNCIAS COBALT ─────────────────────────────────────────────────────
+  // O site tenta cada instância em ordem. Se uma falhar, vai para a próxima.
+  // Adicione sua própria instância no início do array para prioridade máxima.
+  // Lista de instâncias públicas: https://instances.cobalt.best
+  const COBALT_INSTANCES = [
+    "https://dwnld.nichclass.de",
+    "https://cobalt.api.hsck.net",
+    "https://cobalt.deno.dev",
+  ];
+  // ──────────────────────────────────────────────────────────────────────────
+
+  const input  = document.getElementById("ytUrl");
+  const btn    = document.getElementById("dlBtn");
+  const statusEl = document.getElementById("statusMsg");
+  const bar    = document.getElementById("progressBar");
+
+  function setStatus(msg, type) { statusEl.textContent = msg; statusEl.className = "status " + (type || ""); }
+  function setLoading(on) { btn.disabled = on; on ? bar.classList.add("active") : bar.classList.remove("active"); }
+
+  function isValidYouTubeUrl(url) {
+    return /^(https?:\/\/)?(www\.)?(youtube\.com\/(watch\?v=|shorts\/|embed\/)|youtu\.be\/)[\w\-]{6,}/.test(url);
+  }
+
+  function triggerDownload(url, filename) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename || "audio.mp3";
+    a.target = "_blank";
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 1000);
+  }
+
+  async function callCobalt(instanceUrl, youtubeUrl) {
+    const res = await fetch(`${instanceUrl}/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({
+        url: youtubeUrl,
+        downloadMode: "audio",   // somente áudio
+        audioFormat: "mp3",      // formato mp3
+        audioBitrate: "320",     // 320kbps = máxima qualidade
+        filenameStyle: "pretty", // nome legível do arquivo
+      }),
+    });
+
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.error?.code || `HTTP ${res.status}`);
+    }
+    return res.json();
+  }
+
+  async function handleDownload() {
+    const url = input.value.trim();
+    if (!url) { setStatus("cole um link do youtube primeiro.", "error"); input.focus(); return; }
+    if (!isValidYouTubeUrl(url)) { setStatus("link inválido. precisa ser um link do youtube.", "error"); return; }
+
+    setLoading(true);
+    let lastError = null;
+
+    for (const instance of COBALT_INSTANCES) {
+      try {
+        setStatus(`conectando a ${new URL(instance).hostname}…`, "loading");
+        const data = await callCobalt(instance, url);
+
+        if (data.status === "redirect" || data.status === "tunnel") {
+          triggerDownload(data.url, data.filename);
+          setStatus("✓ download iniciado", "success");
+          input.value = "";
+          setLoading(false);
+          return;
+
+        } else if (data.status === "picker") {
+          showPicker(data.picker);
+          setStatus("", "hidden");
+          setLoading(false);
+          return;
+
+        } else if (data.status === "error") {
+          throw new Error(data?.error?.code || "api error");
+
+        } else {
+          throw new Error("resposta inesperada: " + data.status);
+        }
+
+      } catch (e) {
+        lastError = e;
+        console.warn(`Falhou [${instance}]:`, e.message);
+      }
+    }
+
+    setLoading(false);
+    setStatus("falha em todas as instâncias. tente novamente em instantes.", "error");
+    console.error("Último erro:", lastError);
+  }
+
+  function showPicker(items) {
+    const container = document.getElementById("pickerItems");
+    container.innerHTML = "";
+    items.forEach((item, i) => {
+      const div = document.createElement("div");
+      div.className = "picker-item";
+      div.innerHTML = `
+        ${item.thumb ? `<img src="${item.thumb}" alt="" />` : ""}
+        <div class="picker-item-info">faixa ${i + 1}</div>
+      `;
+      div.onclick = () => { triggerDownload(item.url, item.filename || `audio_${i+1}.mp3`); closePicker(); setStatus("✓ download iniciado", "success"); input.value = ""; };
+      container.appendChild(div);
+    });
+    document.getElementById("pickerOverlay").classList.add("open");
+  }
+
+  function closePicker() { document.getElementById("pickerOverlay").classList.remove("open"); }
+
+  input.addEventListener("keydown", e => { if (e.key === "Enter") handleDownload(); });
+  input.addEventListener("input", () => { if (statusEl.classList.contains("error")) setStatus("", "hidden"); });
+</script>
+
+</body>
+</html>
